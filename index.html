@@ -233,23 +233,16 @@ const tipOf=e=>(e.kg?`${kgOf(e)} kg pair. `:'')+e.tip;
 const SEC={warm:'Warm-up',circ:'Main exercises, all sets in a row',bar:'On the bar, once: negatives straight into the hang',cool:'Cool-down'};
 
 function plan(){
-  const out=[],P=g=>BASE.filter(e=>e.g===g&&isOn(e));
-  P('warm').forEach(e=>out.push({...e,tag:'Warm-up'}));
-  P('circ').forEach(e=>{
-    out.push({rest:1,v:S.rest});
-    for(let r=1;r<=S.rounds;r++){
-      out.push({...e,tag:`Set ${r} of ${S.rounds}`});
-      if(r<S.rounds)out.push({rest:1,v:S.rest,set:1});
-    }
-  });
-  out.push({rest:1,v:S.rest});
+  const ex=[],P=g=>BASE.filter(e=>e.g===g&&isOn(e));
+  P('warm').forEach(e=>ex.push({...e,tag:'Warm-up'}));
+  P('circ').forEach(e=>{for(let r=1;r<=S.rounds;r++)ex.push({...e,tag:`Set ${r} of ${S.rounds}`,setN:r})});
   const nE=BASE.find(x=>x.id==='neg'),hE=BASE.find(x=>x.id==='hang'),nr=val(nE),hs=val(hE);
-  if(isOn(nE)&&!isOn(hE))out.push({...nE,tag:'On the bar'});
-  else if(!isOn(nE)&&isOn(hE))out.push({...hE,tag:'On the bar'});
-  else if(isOn(nE))out.push({id:'neg',n:'Negatives + hang',t:'time',v:nr*NEG_S+hs,combo:1,nr,hs,tag:'On the bar',tip:'Lower over 5 seconds, jump back up. Stay on the bar after the last one.'});
-  P('cool').forEach(e=>out.push({...e,tag:'Cool-down'}));
-  while(out[0]?.rest)out.shift();
-  for(let j=out.length-1;j>0;j--)if(out[j].rest&&(out[j-1].rest||j===out.length-1))out.splice(j,1);
+  if(isOn(nE)&&!isOn(hE))ex.push({...nE,tag:'On the bar'});
+  else if(!isOn(nE)&&isOn(hE))ex.push({...hE,tag:'On the bar'});
+  else if(isOn(nE))ex.push({id:'neg',n:'Negatives + hang',t:'time',v:nr*NEG_S+hs,combo:1,nr,hs,tag:'On the bar',tip:'Lower over 5 seconds, jump back up. Stay on the bar after the last one.'});
+  P('cool').forEach(e=>ex.push({...e,tag:'Cool-down'}));
+  const out=[];
+  ex.forEach((e,j)=>{out.push({rest:1,v:S.rest,set:e.setN>1?1:0,first:j===0});out.push(e)});
   return out;
 }
 function estMin(){
@@ -339,11 +332,11 @@ function show(){
   const nx=nextName();
   $('play').classList.toggle('rest',!!e.rest);
   if(e.rest){
-    $('pTag').textContent=e.set?'Rest, same again':'Rest';
-    $('pName').textContent='Breathe';
+    $('pTag').textContent=e.first?'Get ready':e.set?'Rest, same again':'Rest';
+    $('pName').textContent=e.first?'Get ready':'Breathe';
     $('pTip').textContent=nx?`Up next: ${nx.combo?`${nx.nr} negatives, then a ${nx.hs} s hang`:`${nx.n}, ${fmt(nx)}`}`:'';
     $('pNext').textContent='';
-    say(nx?`Rest. Next, ${nx.combo?`${nx.nr} negatives, then hang ${nx.hs} seconds`:`${nx.n}, ${nx.t==='time'?val(nx)+' seconds':val(nx)+' reps'}`}`:'Rest');
+    say(nx?`${e.first?'Get ready. First,':'Rest. Next,'} ${nx.combo?`${nx.nr} negatives, then hang ${nx.hs} seconds`:`${nx.n}, ${nx.t==='time'?val(nx)+' seconds':val(nx)+' reps'}`}`:'Rest');
     timer(e.v,true);
   }else{
     $('pTag').textContent=e.tag;
@@ -405,12 +398,15 @@ function paintKcal(){
   const r=Q[i]?.rest;$('pStepK').textContent=sess.bmr&&!r?`This exercise: ${sess.stepK.toFixed(1)} kcal`:'';
   $('pKcal').textContent=sess.bmr?`${sess.kcal.toFixed(1)} kcal · ${mmss(sess.sec)}`:mmss(sess.sec);
 }
+// Keep the screen on during a workout; the browser drops the lock when the page is hidden, so take it again on return
+async function keepAwake(){try{if(!lock||lock.released)lock=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('play').classList.contains('on'))keepAwake()});
 async function start(){
   if(!plan().some(e=>!e.rest)){$('hist').textContent='Pick at least one exercise first.';return}
   sess={sec:0,kcal:0,stepK:0,by:{},bmr:bmr(),last:performance.now()};
   clearInterval(meter);meter=setInterval(meterTick,500);paintKcal();
   try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
-  try{lock=await navigator.wakeLock?.request('screen')}catch(e){}
+  await keepAwake();
   Q=plan();i=0;
   $('home').style.display='none';$('play').classList.add('on');scrollTo(0,0);
   show();
@@ -422,7 +418,7 @@ function finish(){
   end(true);
 }
 function end(ok){
-  try{lock?.release()}catch(e){}
+  try{lock?.release()}catch(e){};lock=null;
   clearInterval(meter);
   $('play').classList.remove('on');
   if(ok||sess.sec>30){
