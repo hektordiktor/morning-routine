@@ -201,7 +201,7 @@ lat:{f:[L1,L2,L2,L1],d:[900,300,1600,300],wt:1}
 };
 const FLOOR='M4 92H96';
 const PROP={dip:FLOOR+'M12 57H35M14 57V92M33 57V92',neg:'M26 14H74M28 14V3M72 14V3',hang:'M26 14H74M28 14V3M72 14V3'};
-const NEG_S=7;
+const repS=()=>S.negDown+2; // seconds per negative: lowering time + ~2 s to get back to the top
 const body=p=>`M${p[2]} ${p[3]}L${p[4]} ${p[5]}M${p[2]} ${p[3]}L${p[6]} ${p[7]}L${p[8]} ${p[9]}M${p[2]} ${p[3]}L${p[10]} ${p[11]}L${p[12]} ${p[13]}M${p[4]} ${p[5]}L${p[14]} ${p[15]}L${p[16]} ${p[17]}M${p[4]} ${p[5]}L${p[18]} ${p[19]}L${p[20]} ${p[21]}`;
 const fig=id=>{const p=ANIM[id].f[0];return `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="pr" d="${PROP[id]??FLOOR}"/><path class="bd" d="${body(p)}"/><circle class="hd" r="6" cx="${p[0]}" cy="${p[1]}"/>${ANIM[id].wt?`<circle class="wt" r="4.5" cx="${p[8]}" cy="${p[9]}"/><circle class="wt" r="4.5" cx="${p[12]}" cy="${p[13]}"/>`:''}</svg>`};
 const BASE=[
@@ -214,7 +214,7 @@ const BASE=[
 {id:'rdl',n:'Romanian deadlift',t:'reps',v:12,step:1,g:'circ',kg:7,tip:'Hips back, flat back, lower over 3 s.'},
 {id:'row',n:'Bent-over row',t:'reps',v:12,step:1,g:'circ',kg:7,tip:'Hinge forward, pull your elbows back to your ribs.'},
 {id:'lat',n:'Lateral raise',t:'reps',v:12,step:1,g:'circ',kg:4,tip:'Up to shoulder height, no swinging, lower over 3 s.'},
-{id:'neg',n:'Negative chin-ups',t:'reps',v:5,step:1,g:'bar',tip:'Start at the top, lower over 3–5 seconds.'},
+{id:'neg',n:'Negative chin-ups',t:'reps',v:5,step:1,g:'bar',tip:'Start at the top and lower slowly with control.'},
 {id:'hang',n:'Bar hang',t:'time',v:25,step:5,g:'bar',tip:'Shoulders pulled slightly down, breathe.'},
 {id:'cob',n:'Cobra stretch',t:'time',v:40,step:5,g:'cool',tip:'Hips stay down, chest rises gently.'}
 ];
@@ -226,10 +226,11 @@ const val=e=>S.vals[e.id]??e.v;
 const fmt=e=>e.t==='time'?val(e)+' s':'x'+val(e);
 const $=id=>document.getElementById(id);
 const KGS=[1,2,3,4,5,6,7,8,9,10,12,14,16,18,20];
-S.off=S.off||{};S.kg=S.kg||{};
+S.off=S.off||{};S.kg=S.kg||{};S.negDown=S.negDown||5;
+const syncNeg=()=>{ANIM.neg.d=[500,S.negDown*1000,500,1000]};syncNeg();
 const isOn=e=>!S.off[e.id];
 const kgOf=e=>S.kg[e.id]??e.kg;
-const tipOf=e=>(e.kg?`${kgOf(e)} kg pair. `:'')+e.tip;
+const tipOf=e=>(e.kg?`${kgOf(e)} kg pair. `:'')+(e.id==='neg'?`Lower over ${S.negDown} seconds. `:'')+e.tip;
 const SEC={warm:'Warm-up',circ:'Main exercises, all sets in a row',bar:'On the bar, once: negatives straight into the hang',cool:'Cool-down'};
 
 function plan(){
@@ -239,20 +240,20 @@ function plan(){
   const nE=BASE.find(x=>x.id==='neg'),hE=BASE.find(x=>x.id==='hang'),nr=val(nE),hs=val(hE);
   if(isOn(nE)&&!isOn(hE))ex.push({...nE,tag:'On the bar'});
   else if(!isOn(nE)&&isOn(hE))ex.push({...hE,tag:'On the bar'});
-  else if(isOn(nE))ex.push({id:'neg',n:'Negatives + hang',t:'time',v:nr*NEG_S+hs,combo:1,nr,hs,tag:'On the bar',tip:'Lower over 5 seconds, jump back up. Stay on the bar after the last one.'});
+  else if(isOn(nE))ex.push({id:'neg',n:'Negatives + hang',t:'time',v:nr*repS()+hs,combo:1,nr,hs,tag:'On the bar',tip:'Lower over 5 seconds, jump back up. Stay on the bar after the last one.'});
   P('cool').forEach(e=>ex.push({...e,tag:'Cool-down'}));
   const out=[];
   ex.forEach((e,j)=>{out.push({rest:1,v:S.rest,set:e.setN>1?1:0,first:j===0});out.push(e)});
   return out;
 }
 function estMin(){
-  return Math.round(plan().reduce((s,e)=>s+(e.rest?e.v:e.t==='time'?val(e):val(e)*(e.id==='neg'?7:/bur|rdl|lat/.test(e.id)?4:2.5)),0)/60);
+  return Math.round(plan().reduce((s,e)=>s+(e.rest?e.v:e.t==='time'?val(e):val(e)*(e.id==='neg'?repS():/bur|rdl|lat/.test(e.id)?4:2.5)),0)/60);
 }
 function renderHome(){
   let h='',g='';
   BASE.forEach(e=>{
     if(e.g!==g){g=e.g;h+=`<p class="sec">${SEC[g]}</p>`}
-    h+=`<div class="row${isOn(e)?'':' off'}"><div class="ic">${fig(e.id)}</div><div><h3>${e.n}</h3><small>${e.tip}</small><div class="inc"><label><input type="checkbox" data-inc="${e.id}" ${isOn(e)?'checked':''}> In workout</label>${e.kg?`<select data-kg="${e.id}" aria-label="Dumbbell weight for ${e.n}">${KGS.map(k=>`<option value="${k}"${k===kgOf(e)?' selected':''}>${k} kg pair</option>`).join('')}</select>`:''}</div></div><div class="adj"><button data-a="-" data-id="${e.id}" aria-label="Less ${e.n}">−</button><output>${fmt(e)}</output><button data-a="+" data-id="${e.id}" aria-label="More ${e.n}">+</button></div></div>`;
+    h+=`<div class="row${isOn(e)?'':' off'}"><div class="ic">${fig(e.id)}</div><div><h3>${e.n}</h3><small>${e.tip}</small><div class="inc"><label><input type="checkbox" data-inc="${e.id}" ${isOn(e)?'checked':''}> In workout</label>${e.id==='neg'?`<select data-down="neg" aria-label="Lowering time">${[3,4,5,6,7,8,9,10].map(k=>`<option value="${k}"${k===S.negDown?' selected':''}>Lower ${k} s</option>`).join('')}</select>`:''}${e.kg?`<select data-kg="${e.id}" aria-label="Dumbbell weight for ${e.n}">${KGS.map(k=>`<option value="${k}"${k===kgOf(e)?' selected':''}>${k} kg pair</option>`).join('')}</select>`:''}</div></div><div class="adj"><button data-a="-" data-id="${e.id}" aria-label="Less ${e.n}">−</button><output>${fmt(e)}</output><button data-a="+" data-id="${e.id}" aria-label="More ${e.n}">+</button></div></div>`;
   });
   $('list').innerHTML=h;
   document.querySelectorAll('[data-r]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===S.rounds));
@@ -269,6 +270,7 @@ $('list').addEventListener('change',ev=>{
   const t=ev.target;
   if(t.dataset.inc){if(t.checked)delete S.off[t.dataset.inc];else S.off[t.dataset.inc]=1}
   else if(t.dataset.kg)S.kg[t.dataset.kg]=+t.value;
+  else if(t.dataset.down){S.negDown=+t.value;syncNeg()}
   else return;
   save();renderHome();
 });
@@ -345,10 +347,14 @@ function show(){
     $('pNext').textContent=nx?`Next: ${nx.n}`:'Last one';
     if(e.combo){
       let ph=-1;
-      $('pTip').textContent=`${e.nr} negatives, ${NEG_S} seconds each, then hang ${e.hs} seconds.`;
+      $('pTip').textContent=`${e.nr} negatives, lower over ${S.negDown} seconds each, then hang ${e.hs} seconds.`;
       const cb=el=>{
-        const r=Math.floor(el/NEG_S);
-        if(r<e.nr){if(r!==ph){ph=r;$('pName').textContent=`Negative ${r+1} of ${e.nr}`;say(r?`${r+1} of ${e.nr}`:`Negative 1 of ${e.nr}. Lower slowly.`);setFig('neg')}}
+        const R=repS(),r=Math.floor(el/R),t=el-r*R,D=S.negDown;
+        if(r<e.nr){
+          if(r!==ph){ph=r;$('pName').textContent=`Negative ${r+1} of ${e.nr}`;say('Lower');setFig('neg')}
+          else if(t>=1&&t<D)say(`${D-t}`);
+          else if(t===D)say(r<e.nr-1?`Up. ${r+2} of ${e.nr}`:'Stay on the bar');
+        }
         else if(ph!=='h'){ph='h';$('pName').textContent='Hang';$('pTip').textContent='Shoulders pulled slightly down, breathe.';say(`Stay up. Hang ${e.hs} seconds.`);setFig('hang')}
       };
       timer(e.v,false,cb);cb(0);
